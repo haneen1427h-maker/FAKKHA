@@ -1,0 +1,200 @@
+/* تنسيقات الاختبار التفاعلي، التغذية الراجعة، وصفحة تقدم الطالب */
+.fakkha-quiz-wrapper {
+  margin-top: 24px;
+  padding: 20px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+}
+
+.fakkha-quiz-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.fakkha-quiz-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+.fakkha-score-badge {
+  background: #eef2ff;
+  color: #3730a3;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.fakkha-question-card {
+  padding: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  margin-bottom: 16px;
+  background: #fafafa;
+}
+
+.fakkha-question-text {
+  margin: 0 0 12px;
+  font-weight: 700;
+  color: #1f2937;
+  line-height: 1.6;
+}
+
+.fakkha-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fakkha-option-btn {
+  width: 100%;
+  text-align: start;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #d1d5db;
+  background: #ffffff;
+  color: #111827;
+  font-size: 0.96rem;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.fakkha-option-btn:hover:not(:disabled) {
+  border-color: #6366f1;
+  background: #f5f7ff;
+}
+
+.fakkha-option-btn:disabled {
+  cursor: default;
+}
+
+.fakkha-option-btn.is-correct {
+  border-color: #16a34a;
+  background: #dcfce7;
+  color: #14532d;
+  font-weight: 700;
+}
+
+.fakkha-option-btn.is-wrong {
+  border-color: #dc2626;
+  background: #fee2e2;
+  color: #7f1d1d;
+  font-weight: 600;
+}
+
+.fakkha-feedback-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.fakkha-feedback-box.correct {
+  background: #f0fdf4;
+  border-right: 4px solid #16a34a;
+  color: #166534;
+}
+
+.fakkha-feedback-box.wrong {
+  background: #fef2f2;
+  border-right: 4px solid #dc2626;
+  color: #991b1b;
+}
+
+.fakkha-quiz-summary {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+}
+
+.fakkha-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.fakkha-btn {
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: none;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fakkha-btn-primary {
+  background: #4f46e5;
+  color: #ffffff;
+}
+
+.fakkha-btn-secondary {
+  background: #e5e7eb;
+  color: #111827;
+}
+
+.fakkha-btn-danger {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+/* صفحة تقدم الطالب progress.html */
+.progress-container {
+  max-width: 960px;
+  margin: 32px auto;
+  padding: 0 16px;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.stat-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 18px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+
+.stat-value {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: #4f46e5;
+  margin-top: 6px;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.history-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}

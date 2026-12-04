@@ -949,7 +949,7 @@ $("conceptForm").addEventListener("submit", async event => {
   persist();
 
   try {
-    const response = await fetch("/api/explain", {
+    const response = await fetch("https://fakkha.onrender.com/api/explain", {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
@@ -1005,8 +1005,8 @@ $("conceptForm").addEventListener("submit", async event => {
   } catch (err) {
     renderError(
       language === "ar"
-        ? "تعذر الاتصال بالخادم. تأكدي أن السيرفر يعمل على المنفذ 3000."
-        : "Could not reach the server. Make sure it is running on port 3000."
+        ? "تعذر الاتصال بالخادم. حاولي مرة أخرى بعد ثوانٍ."
+        : "Could not reach the server. Please try again in a few seconds."
     );
   } finally {
     isSubmitting = false;

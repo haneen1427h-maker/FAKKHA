@@ -1,157 +1,73 @@
-import { saveConceptSessionToStorage, renderInteractiveQuiz } from "./quiz.js";
+import { GoogleGenAI } from "@google/genai";
+import { getSystemPrompt, buildUserPrompt } from "./prompts.js";
 
-function escapeHtml(text = "") {
-  return String(text)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+const MODELS_TO_TRY = [
+  "gemini-3.5-flash-lite",
+  "gemini-2.5-flash-lite",
+  "gemini-3.8-flash"
+];
+
+function getAiClient() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || !apiKey.trim()) {
+    const err = new Error("مفتاح GEMINI_API_KEY غير موجود في ملف .env");
+    err.statusCode = 500;
+    throw err;
+  }
+  return new GoogleGenAI({ apiKey: apiKey.trim() });
 }
 
-export function renderExplanationWorkspace({
-  container,
-  data = {},
-  meta = {},
-  onBackToExplanation = null
-}) {
-  if (!container) return;
+function canTryNextModel(error) {
+  const msg = String(error?.cause?.message || error?.message || "").toLowerCase();
+  const status = error?.statusCode || error?.status;
+  return (
+    [404, 429, 503].includes(status) ||
+    /404|429|503|not_found|no longer available|unavailable|high demand|overloaded|rate limit/.test(msg)
+  );
+}
 
-  const language = meta.language === "en" ? "en" : "ar";
-  const isEn = language === "en";
-  const sessionId = meta.id || `concept_${Date.now()}`;
+async function generateWithFallback(ai, params) {
+  let lastError;
 
-  const examplesList = Array.isArray(data.examples) ? data.examples : [];
-  const quizList = Array.isArray(data.quiz) ? data.quiz : [];
-
-  const savedRecord = saveConceptSessionToStorage({
-    id: sessionId,
-    subject: meta.subject || "other",
-    subjectLabel: meta.subjectLabel || (isEn ? "Study Topic" : "مادة دراسية"),
-    concept: meta.concept || (isEn ? "Concept" : "مفهوم دراسي"),
-    level: meta.level || "beginner",
-    style: meta.style || "simple",
-    language,
-    explanation: data.explanation || "",
-    examples: examplesList,
-    summary: data.summary || "",
-    quiz: quizList,
-    userAnswers: meta.userAnswers || {},
-    score: meta.score || {
-      correct: 0,
-      total: quizList.length,
-      percentage: 0
+  for (const modelName of MODELS_TO_TRY) {
+    try {
+      return await ai.models.generateContent({ ...params, model: modelName });
+    } catch (error) {
+      lastError = error;
+      if (!canTryNextModel(error)) throw error;
     }
-  });
-
-  const labels = isEn
-    ? {
-        explanationTitle: "Explanation",
-        examplesTitle: "Examples",
-        summaryTitle: "Quick Summary",
-        backToTop: "Back to Explanation",
-        copyBtn: "Copy Explanation",
-        copiedBtn: "Copied!",
-        progressLink: "View Progress"
-      }
-    : {
-        explanationTitle: "الشرح",
-        examplesTitle: "أمثلة توضيحية",
-        summaryTitle: "ملخص سريع",
-        backToTop: "العودة للشرح",
-        copyBtn: "نسخ الشرح",
-        copiedBtn: "تم النسخ!",
-        progressLink: "سجل التقدم"
-      };
-
-  const examplesHtml = examplesList.length
-    ? `<ul class="fakkha-examples-list">${examplesList
-        .map((ex) => `<li>${escapeHtml(ex)}</li>`)
-        .join("")}</ul>`
-    : "";
-
-  container.innerHTML = `
-    <article class="fakkha-explanation-card" id="fakkha-explanation-top">
-      <div class="fakkha-explanation-header">
-        <div>
-          <span class="fakkha-concept-tag">${escapeHtml(savedRecord.subjectLabel)}</span>
-          <h2 class="fakkha-concept-heading">${escapeHtml(savedRecord.concept)}</h2>
-        </div>
-        <div class="fakkha-actions-row">
-          <button type="button" class="fakkha-btn fakkha-btn-secondary" id="fakkha-copy-btn">
-            ${labels.copyBtn}
-          </button>
-          <a href="./progress.html" class="fakkha-btn fakkha-btn-secondary">
-            ${labels.progressLink}
-          </a>
-        </div>
-      </div>
-
-      <section class="fakkha-section-block">
-        <h3>${labels.explanationTitle}</h3>
-        <p class="fakkha-explanation-text">${escapeHtml(data.explanation || "")}</p>
-      </section>
-
-      ${
-        examplesHtml
-          ? `<section class="fakkha-section-block">
-              <h3>${labels.examplesTitle}</h3>
-              ${examplesHtml}
-            </section>`
-          : ""
-      }
-
-      ${
-        data.summary
-          ? `<section class="fakkha-section-block fakkha-summary-box">
-              <h3>${labels.summaryTitle}</h3>
-              <p>${escapeHtml(data.summary)}</p>
-            </section>`
-          : ""
-      }
-    </article>
-    <div id="fakkha-quiz-mount"></div>
-  `;
-
-  const copyBtn = container.querySelector("#fakkha-copy-btn");
-  if (copyBtn) {
-    copyBtn.addEventListener("click", async () => {
-      const fullText = [
-        `${labels.explanationTitle}:\n${data.explanation || ""}`,
-        examplesList.length ? `${labels.examplesTitle}:\n- ${examplesList.join("\n- ")}` : "",
-        data.summary ? `${labels.summaryTitle}:\n${data.summary}` : ""
-      ]
-        .filter(Boolean)
-        .join("\n\n");
-
-      try {
-        await navigator.clipboard.writeText(fullText);
-        copyBtn.textContent = labels.copiedBtn;
-        setTimeout(() => {
-          copyBtn.textContent = labels.copyBtn;
-        }, 1800);
-      } catch {
-        // تجاهل في حال عدم توفر صلاحية الحافظة
-      }
-    });
   }
 
-  const quizMount = container.querySelector("#fakkha-quiz-mount");
-  const handleBack =
-    typeof onBackToExplanation === "function"
-      ? onBackToExplanation
-      : () => {
-          const topEl = container.querySelector("#fakkha-explanation-top");
-          if (topEl) {
-            topEl.scrollIntoView({ behavior: "smooth", block: "start" });
-          }
-        };
+  throw lastError;
+}
 
-  renderInteractiveQuiz({
-    container: quizMount,
-    quizData: quizList,
-    sessionId: savedRecord.id,
-    initialAnswers: savedRecord.userAnswers || {},
-    language,
-    onBackToExplanation: handleBack
-  });
+export async function generateConceptBreakdown(payload) {
+  const ai = getAiClient();
+  const language = payload.language === "en" ? "en" : "ar";
+  const systemInstruction = getSystemPrompt(language);
+  const prompt = buildUserPrompt({ ...payload, language });
+
+  try {
+    const response = await generateWithFallback(ai, {
+      contents: prompt,
+      config: {
+        systemInstruction,
+        responseMimeType: "application/json"
+      }
+    });
+
+    const text = response.text;
+    if (!text) {
+      const err = new Error("لم يتم استلام نص من خدمة الذكاء الاصطناعي");
+      err.statusCode = 502;
+      throw err;
+    }
+
+    return { ok: true, data: JSON.parse(text) };
+  } catch (error) {
+    const err = new Error(error?.message || "تعذر الاتصال بخدمة الذكاء الاصطناعي");
+    err.statusCode = error?.statusCode || error?.status || 500;
+    err.cause = error;
+    throw err;
+  }
 }

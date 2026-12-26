@@ -4,10 +4,8 @@ import { getSystemPrompt, buildUserPrompt } from "./prompts.js";
 const MODELS_TO_TRY = [
   "gemini-3.5-flash-lite",
   "gemini-2.5-flash-lite",
-  "gemini-3.5-flash"
+  "gemini-3.8-flash"
 ];
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function getAiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -19,59 +17,24 @@ function getAiClient() {
   return new GoogleGenAI({ apiKey: apiKey.trim() });
 }
 
-function isRetryableError(error) {
+function canTryNextModel(error) {
   const msg = String(error?.cause?.message || error?.message || "").toLowerCase();
   const status = error?.statusCode || error?.status;
   return (
-    status === 503 ||
-    status === 429 ||
-    msg.includes("503") ||
-    msg.includes("unavailable") ||
-    msg.includes("high demand") ||
-    msg.includes("overloaded") ||
-    msg.includes("rate limit")
+    [404, 429, 503].includes(status) ||
+    /404|429|503|not_found|no longer available|unavailable|high demand|overloaded|rate limit/.test(msg)
   );
 }
 
-function isModelNotFoundError(error) {
-  const msg = String(error?.cause?.message || error?.message || "").toLowerCase();
-  const status = error?.statusCode || error?.status;
-  return (
-    status === 404 ||
-    msg.includes("404") ||
-    msg.includes("not_found") ||
-    msg.includes("no longer available")
-  );
-}
-
-async function generateWithFallback(ai, params, maxRetriesPerModel = 2) {
+async function generateWithFallback(ai, params) {
   let lastError;
 
   for (const modelName of MODELS_TO_TRY) {
-    for (let attempt = 1; attempt <= maxRetriesPerModel; attempt++) {
-      try {
-        return await ai.models.generateContent({
-          ...params,
-          model: modelName
-        });
-      } catch (error) {
-        lastError = error;
-
-        if (isModelNotFoundError(error)) {
-          break;
-        }
-
-        if (isRetryableError(error) && attempt < maxRetriesPerModel) {
-          await sleep(attempt * 1500);
-          continue;
-        }
-
-        if (isRetryableError(error)) {
-          break;
-        }
-
-        throw error;
-      }
+    try {
+      return await ai.models.generateContent({ ...params, model: modelName });
+    } catch (error) {
+      lastError = error;
+      if (!canTryNextModel(error)) throw error;
     }
   }
 
@@ -89,8 +52,7 @@ export async function generateConceptBreakdown(payload) {
       contents: prompt,
       config: {
         systemInstruction,
-        responseMimeType: "application/json",
-        temperature: 0.5
+        responseMimeType: "application/json"
       }
     });
 
@@ -101,18 +63,10 @@ export async function generateConceptBreakdown(payload) {
       throw err;
     }
 
-    const parsed = JSON.parse(text);
-    return {
-      ok: true,
-      data: parsed
-    };
+    return { ok: true, data: JSON.parse(text) };
   } catch (error) {
-    const message =
-      error?.cause?.message ||
-      error?.message ||
-      "تعذر الاتصال بخدمة الذكاء الاصطناعي أو معالجة الرد";
-    const err = new Error(message);
-    err.statusCode = error?.statusCode || 500;
+    const err = new Error(error?.message || "تعذر الاتصال بخدمة الذكاء الاصطناعي");
+    err.statusCode = error?.statusCode || error?.status || 500;
     err.cause = error;
     throw err;
   }

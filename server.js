@@ -1,73 +1,87 @@
-import { GoogleGenAI } from "@google/genai";
-import { getSystemPrompt, buildUserPrompt } from "./prompts.js";
+import dotenv from "dotenv";
+dotenv.config();
 
-const MODELS_TO_TRY = [
-  "gemini-3.5-flash-lite",
-  "gemini-2.5-flash-lite",
-  "gemini-3.8-flash"
-];
+import express from "express";
+import path from "path";
+import { fileURLToPath } from "url";
+import { generateConceptBreakdown } from "./ai.js";
 
-function getAiClient() {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || !apiKey.trim()) {
-    const err = new Error("مفتاح GEMINI_API_KEY غير موجود في ملف .env");
-    err.statusCode = 500;
-    throw err;
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+app.use((req, res, next) => {
+  res.header("Access-Control-Allow-Origin", "*");
+  res.header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.header("Access-Control-Allow-Headers", "Content-Type");
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
   }
-  return new GoogleGenAI({ apiKey: apiKey.trim() });
+  next();
+});
+
+app.use(express.json({ limit: "1mb" }));
+app.use(express.static(path.join(__dirname, "public")));
+
+function isBusy(error) {
+  const text = String(error.cause?.message || error.message || "");
+  return error.statusCode === 503 || error.status === 503 ||
+    /503|UNAVAILABLE|overloaded|high demand/i.test(text);
 }
 
-function canTryNextModel(error) {
-  const msg = String(error?.cause?.message || error?.message || "").toLowerCase();
-  const status = error?.statusCode || error?.status;
-  return (
-    [404, 429, 503].includes(status) ||
-    /404|429|503|not_found|no longer available|unavailable|high demand|overloaded|rate limit/.test(msg)
-  );
-}
-
-async function generateWithFallback(ai, params) {
-  let lastError;
-
-  for (const modelName of MODELS_TO_TRY) {
+async function generateWithRetry(data, attempts = 3) {
+  for (let i = 1; ; i++) {
     try {
-      return await ai.models.generateContent({ ...params, model: modelName });
+      return await generateConceptBreakdown(data);
     } catch (error) {
-      lastError = error;
-      if (!canTryNextModel(error)) throw error;
+      if (!isBusy(error) || i >= attempts) throw error;
+      await new Promise(resolve => setTimeout(resolve, i * 1500));
     }
   }
-
-  throw lastError;
 }
 
-export async function generateConceptBreakdown(payload) {
-  const ai = getAiClient();
-  const language = payload.language === "en" ? "en" : "ar";
-  const systemInstruction = getSystemPrompt(language);
-  const prompt = buildUserPrompt({ ...payload, language });
+app.post("/api/explain", async (req, res) => {
+  const { subject, concept, level, style, extra, language } = req.body || {};
+  const en = language === "en";
 
   try {
-    const response = await generateWithFallback(ai, {
-      contents: prompt,
-      config: {
-        systemInstruction,
-        responseMimeType: "application/json"
-      }
-    });
-
-    const text = response.text;
-    if (!text) {
-      const err = new Error("لم يتم استلام نص من خدمة الذكاء الاصطناعي");
-      err.statusCode = 502;
-      throw err;
+    if (!concept || typeof concept !== "string" || !concept.trim()) {
+      return res.status(400).json({
+        ok: false,
+        error: en ? "Concept is required." : "يرجى إدخال المفهوم أولًا."
+      });
     }
 
-    return { ok: true, data: JSON.parse(text) };
+    const result = await generateWithRetry({
+      subject,
+      concept: concept.trim(),
+      level,
+      style,
+      extra,
+      language
+    });
+
+    return res.status(200).json(result);
   } catch (error) {
-    const err = new Error(error?.message || "تعذر الاتصال بخدمة الذكاء الاصطناعي");
-    err.statusCode = error?.statusCode || error?.status || 500;
-    err.cause = error;
-    throw err;
+    console.error("API Error:", error.cause?.message || error.message);
+
+    const busy = isBusy(error);
+    const message = busy
+      ? (en ? "The service is busy right now. Please try again shortly."
+            : "الخدمة مشغولة حاليًا، حاولي بعد قليل.")
+      : (en ? "Something went wrong. Please try again."
+            : "صار خطأ غير متوقع، حاولي مرة ثانية.");
+
+    return res.status(busy ? 503 : 500).json({ ok: false, error: message });
   }
-}
+});
+
+app.use((req, res) => {
+  res.status(404).json({ ok: false, error: "المسار غير موجود." });
+});
+
+app.listen(PORT, () => {
+  console.log("FAKKHA server running at http://localhost:" + PORT);
+});

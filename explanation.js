@@ -8,15 +8,6 @@ function escapeHtml(text = "") {
     .replace(/"/g, "&quot;");
 }
 
-/**
- * يعرض نتيجة الشرح والأمثلة والملخص ويُفعّل الاختبار التفاعلي وحفظ السجل في localStorage.
- *
- * @param {Object} options
- * @param {HTMLElement} options.container - العنصر الذي ستُعرض فيه النتيجة
- * @param {Object} options.data - كائن الرد القادم من /api/explain ({ explanation, examples, summary, quiz })
- * @param {Object} options.meta - بيانات المفهوم ({ subject, subjectLabel, concept, level, style, language, id })
- * @param {Function} [options.onBackToExplanation] - دالة اختيارية عند الضغط على زر العودة للشرح
- */
 export function renderExplanationWorkspace({
   container,
   data = {},
@@ -89,7 +80,7 @@ export function renderExplanationWorkspace({
           <button type="button" class="fakkha-btn fakkha-btn-secondary" id="fakkha-copy-btn">
             ${labels.copyBtn}
           </button>
-          <a href="/progress.html" class="fakkha-btn fakkha-btn-secondary">
+          <a href="./progress.html" class="fakkha-btn fakkha-btn-secondary">
             ${labels.progressLink}
           </a>
         </div>
@@ -121,7 +112,6 @@ export function renderExplanationWorkspace({
     <div id="fakkha-quiz-mount"></div>
   `;
 
-  // زر نسخ الشرح
   const copyBtn = container.querySelector("#fakkha-copy-btn");
   if (copyBtn) {
     copyBtn.addEventListener("click", async () => {
@@ -145,7 +135,6 @@ export function renderExplanationWorkspace({
     });
   }
 
-  // تشغيل الاختبار التفاعلي وربط زر العودة للشرح
   const quizMount = container.querySelector("#fakkha-quiz-mount");
   const handleBack =
     typeof onBackToExplanation === "function"

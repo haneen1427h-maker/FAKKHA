@@ -1,87 +1,157 @@
-import dotenv from "dotenv";
-dotenv.config();
+import { saveConceptSessionToStorage, renderInteractiveQuiz } from "./quiz.js";
 
-import express from "express";
-import path from "path";
-import { fileURLToPath } from "url";
-import { generateConceptBreakdown } from "./ai.js";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const app = express();
-const PORT = process.env.PORT || 3000;
-
-app.use((req, res, next) => {
-  res.header("Access-Control-Allow-Origin", "*");
-  res.header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.header("Access-Control-Allow-Headers", "Content-Type");
-  if (req.method === "OPTIONS") {
-    return res.sendStatus(204);
-  }
-  next();
-});
-
-app.use(express.json({ limit: "1mb" }));
-app.use(express.static(path.join(__dirname, "public")));
-
-function isBusy(error) {
-  const text = String(error.cause?.message || error.message || "");
-  return error.statusCode === 503 || error.status === 503 ||
-    /503|UNAVAILABLE|overloaded|high demand/i.test(text);
+function escapeHtml(text = "") {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
-async function generateWithRetry(data, attempts = 3) {
-  for (let i = 1; ; i++) {
-    try {
-      return await generateConceptBreakdown(data);
-    } catch (error) {
-      if (!isBusy(error) || i >= attempts) throw error;
-      await new Promise(resolve => setTimeout(resolve, i * 1500));
+export function renderExplanationWorkspace({
+  container,
+  data = {},
+  meta = {},
+  onBackToExplanation = null
+}) {
+  if (!container) return;
+
+  const language = meta.language === "en" ? "en" : "ar";
+  const isEn = language === "en";
+  const sessionId = meta.id || `concept_${Date.now()}`;
+
+  const examplesList = Array.isArray(data.examples) ? data.examples : [];
+  const quizList = Array.isArray(data.quiz) ? data.quiz : [];
+
+  const savedRecord = saveConceptSessionToStorage({
+    id: sessionId,
+    subject: meta.subject || "other",
+    subjectLabel: meta.subjectLabel || (isEn ? "Study Topic" : "مادة دراسية"),
+    concept: meta.concept || (isEn ? "Concept" : "مفهوم دراسي"),
+    level: meta.level || "beginner",
+    style: meta.style || "simple",
+    language,
+    explanation: data.explanation || "",
+    examples: examplesList,
+    summary: data.summary || "",
+    quiz: quizList,
+    userAnswers: meta.userAnswers || {},
+    score: meta.score || {
+      correct: 0,
+      total: quizList.length,
+      percentage: 0
     }
-  }
-}
+  });
 
-app.post("/api/explain", async (req, res) => {
-  const { subject, concept, level, style, extra, language } = req.body || {};
-  const en = language === "en";
+  const labels = isEn
+    ? {
+        explanationTitle: "Explanation",
+        examplesTitle: "Examples",
+        summaryTitle: "Quick Summary",
+        backToTop: "Back to Explanation",
+        copyBtn: "Copy Explanation",
+        copiedBtn: "Copied!",
+        progressLink: "View Progress"
+      }
+    : {
+        explanationTitle: "الشرح",
+        examplesTitle: "أمثلة توضيحية",
+        summaryTitle: "ملخص سريع",
+        backToTop: "العودة للشرح",
+        copyBtn: "نسخ الشرح",
+        copiedBtn: "تم النسخ!",
+        progressLink: "سجل التقدم"
+      };
 
-  try {
-    if (!concept || typeof concept !== "string" || !concept.trim()) {
-      return res.status(400).json({
-        ok: false,
-        error: en ? "Concept is required." : "يرجى إدخال المفهوم أولًا."
-      });
-    }
+  const examplesHtml = examplesList.length
+    ? `<ul class="fakkha-examples-list">${examplesList
+        .map((ex) => `<li>${escapeHtml(ex)}</li>`)
+        .join("")}</ul>`
+    : "";
 
-    const result = await generateWithRetry({
-      subject,
-      concept: concept.trim(),
-      level,
-      style,
-      extra,
-      language
+  container.innerHTML = `
+    <article class="fakkha-explanation-card" id="fakkha-explanation-top">
+      <div class="fakkha-explanation-header">
+        <div>
+          <span class="fakkha-concept-tag">${escapeHtml(savedRecord.subjectLabel)}</span>
+          <h2 class="fakkha-concept-heading">${escapeHtml(savedRecord.concept)}</h2>
+        </div>
+        <div class="fakkha-actions-row">
+          <button type="button" class="fakkha-btn fakkha-btn-secondary" id="fakkha-copy-btn">
+            ${labels.copyBtn}
+          </button>
+          <a href="./progress.html" class="fakkha-btn fakkha-btn-secondary">
+            ${labels.progressLink}
+          </a>
+        </div>
+      </div>
+
+      <section class="fakkha-section-block">
+        <h3>${labels.explanationTitle}</h3>
+        <p class="fakkha-explanation-text">${escapeHtml(data.explanation || "")}</p>
+      </section>
+
+      ${
+        examplesHtml
+          ? `<section class="fakkha-section-block">
+              <h3>${labels.examplesTitle}</h3>
+              ${examplesHtml}
+            </section>`
+          : ""
+      }
+
+      ${
+        data.summary
+          ? `<section class="fakkha-section-block fakkha-summary-box">
+              <h3>${labels.summaryTitle}</h3>
+              <p>${escapeHtml(data.summary)}</p>
+            </section>`
+          : ""
+      }
+    </article>
+    <div id="fakkha-quiz-mount"></div>
+  `;
+
+  const copyBtn = container.querySelector("#fakkha-copy-btn");
+  if (copyBtn) {
+    copyBtn.addEventListener("click", async () => {
+      const fullText = [
+        `${labels.explanationTitle}:\n${data.explanation || ""}`,
+        examplesList.length ? `${labels.examplesTitle}:\n- ${examplesList.join("\n- ")}` : "",
+        data.summary ? `${labels.summaryTitle}:\n${data.summary}` : ""
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+      try {
+        await navigator.clipboard.writeText(fullText);
+        copyBtn.textContent = labels.copiedBtn;
+        setTimeout(() => {
+          copyBtn.textContent = labels.copyBtn;
+        }, 1800);
+      } catch {
+        // تجاهل في حال عدم توفر صلاحية الحافظة
+      }
     });
-
-    return res.status(200).json(result);
-  } catch (error) {
-    console.error("API Error:", error.cause?.message || error.message);
-
-    const busy = isBusy(error);
-    const message = busy
-      ? (en ? "The service is busy right now. Please try again shortly."
-            : "الخدمة مشغولة حاليًا، حاولي بعد قليل.")
-      : (en ? "Something went wrong. Please try again."
-            : "صار خطأ غير متوقع، حاولي مرة ثانية.");
-
-    return res.status(busy ? 503 : 500).json({ ok: false, error: message });
   }
-});
 
-app.use((req, res) => {
-  res.status(404).json({ ok: false, error: "المسار غير موجود." });
-});
+  const quizMount = container.querySelector("#fakkha-quiz-mount");
+  const handleBack =
+    typeof onBackToExplanation === "function"
+      ? onBackToExplanation
+      : () => {
+          const topEl = container.querySelector("#fakkha-explanation-top");
+          if (topEl) {
+            topEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        };
 
-app.listen(PORT, () => {
-  console.log("FAKKHA server running at http://localhost:" + PORT);
-});
+  renderInteractiveQuiz({
+    container: quizMount,
+    quizData: quizList,
+    sessionId: savedRecord.id,
+    initialAnswers: savedRecord.userAnswers || {},
+    language,
+    onBackToExplanation: handleBack
+  });
+}

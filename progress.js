@@ -4,6 +4,18 @@ const LANG_KEY = "fakkha-language";
 let language = localStorage.getItem(LANG_KEY) || "ar";
 const t = (ar, en) => (language === "en" ? en : ar);
 
+const SUBJECTS = {
+  programming: ["برمجة", "Programming"],
+  math: ["رياضيات", "Math"],
+  networks: ["شبكات", "Networks"],
+  other: ["مادة أخرى", "Other"]
+};
+
+function subjectName(item) {
+  const names = SUBJECTS[item.subject];
+  return names ? t(names[0], names[1]) : item.subjectLabel || t("مادة", "Subject");
+}
+
 function loadRecords() {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
@@ -95,7 +107,7 @@ function renderProgressPage() {
       return `
         <article class="history-card">
           <div>
-            <span class="fakkha-concept-tag">${escapeText(item.subjectLabel || t("مادة", "Subject"))}</span>
+            <span class="fakkha-concept-tag">${escapeText(subjectName(item))}</span>
             <h3 style="margin: 6px 0 4px;">${escapeText(item.concept || t("مفهوم", "Concept"))}</h3>
             <div style="color: #6b7280; font-size: 0.9rem;">
               ${date ? t("آخر تحديث: ", "Last updated: ") + escapeText(date) : ""}
